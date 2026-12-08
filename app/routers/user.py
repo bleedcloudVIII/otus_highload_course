@@ -9,13 +9,23 @@ router = APIRouter(prefix="/user", tags=["user"])
 
 
 @router.post("/register", response_model=dict)
-def register_user(user: UserRegister, conn: PgConnection = Depends(get_connection)):
+def register_user(
+    user: UserRegister,
+    conn: PgConnection = Depends(get_connection)
+):
     password_hash = bcrypt.hash(user.password)
 
     with conn.cursor() as cur:
         cur.execute(
             """
-            INSERT INTO users (first_name, second_name, birthdate, biography, city, password)
+            INSERT INTO users (
+                first_name,
+                second_name,
+                birthdate,
+                biography,
+                city,
+                password
+            )
             VALUES (%s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
@@ -58,3 +68,38 @@ def get_user(user_id: int, conn: PgConnection = Depends(get_connection)):
         biography=row[4],
         city=row[5]
     )
+
+
+@router.get("/search", response_model=list[UserOut])
+def search_user(
+    first_name: str = "",
+    last_name: str = "",
+    conn: PgConnection = Depends(get_connection)
+):
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, first_name, second_name, birthdate, biography, city
+            FROM users
+            WHERE first_name LIKE %s
+                AND second_name LIKE %s
+            ORDER BY id
+            """,
+            (f"{first_name}%", f"{last_name}%")
+        )
+        rows = cur.fetchall()
+
+    if not rows:
+        raise HTTPException(status_code=404, detail="Пользователи не найдены")
+
+    return [
+        UserOut(
+            id=row[0],
+            first_name=row[1],
+            second_name=row[2],
+            birthdate=row[3],
+            biography=row[4],
+            city=row[5]
+        )
+        for row in rows
+    ]
